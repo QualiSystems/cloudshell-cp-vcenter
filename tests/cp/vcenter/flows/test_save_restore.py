@@ -16,6 +16,7 @@ from cloudshell.cp.vcenter.handlers.vm_handler import PowerState
 from cloudshell.cp.vcenter.models.base_deployment_app import (
     VCenterVMFromCloneDeployAppAttributeNames,
 )
+from cloudshell.cp.vcenter.resource_config import ShutdownMethod
 
 
 @pytest.fixture
@@ -95,11 +96,16 @@ def _get_save_action(
     )
 
 
-def test_save(flow, vm, dc_handler, resource_conf):
+@pytest.mark.parametrize(
+    ("shutdown_method", "soft"),
+    ((ShutdownMethod.SOFT, True), (ShutdownMethod.HARD, False)),
+)
+def test_save(flow, vm, dc_handler, resource_conf, shutdown_method, soft):
     vm_uuid = vm.uuid
     action_id = "action id"
     action = _get_save_action(vm_uuid, "Inherited", action_id)
     resource_conf.behavior_during_save = "Power Off"
+    resource_conf.shutdown_method = shutdown_method
     cloned_vm_name = f"Clone of {vm.name}"
     cloned_vm = Mock(name=cloned_vm_name, path=f"folder/{cloned_vm_name}", uuid="uuid")
     cloned_vm.name = cloned_vm_name
@@ -169,7 +175,8 @@ def test_save(flow, vm, dc_handler, resource_conf):
     assert dc_handler.method_calls == expected_dc_calls
 
     expected_vm_calls = [
-        call.power_off(soft=False),
+        call.power_off(soft=soft, on_task_progress=flow._on_task_progress),
+        *([call.wait_for_power_off()] if soft else []),
         call.clone_vm(
             vm_name=cloned_vm_name,
             vm_storage=dc_handler.get_datastore(),

@@ -43,7 +43,10 @@ from cloudshell.cp.vcenter.models.base_deployment_app import (
 )
 from cloudshell.cp.vcenter.models.deploy_app import VMFromVMDeployApp
 from cloudshell.cp.vcenter.models.save_model import SaveModelResponse
-from cloudshell.cp.vcenter.resource_config import VCenterResourceConfig
+from cloudshell.cp.vcenter.resource_config import (
+    ShutdownMethod,
+    VCenterResourceConfig,
+)
 from cloudshell.cp.vcenter.utils.cs_helpers import on_task_progress_check_if_cancelled
 
 logger = logging.getLogger(__name__)
@@ -322,7 +325,11 @@ class SaveRestoreAppFlow:
         vm_power_state = None
         if attrs[VMFromVMDeployApp.ATTR_NAMES.behavior_during_save] == "Power Off":
             vm_power_state = vm.power_state
-            vm.power_off(soft=False)
+            soft = self._resource_conf.shutdown_method is ShutdownMethod.SOFT
+            vm.power_off(soft=soft, on_task_progress=self._on_task_progress)
+            if soft:
+                # soft shutdown doesn't return a task, wait for the guest OS
+                vm.wait_for_power_off()
 
         yield
 

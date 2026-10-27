@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import suppress
 from datetime import datetime
 from enum import Enum
@@ -106,6 +107,13 @@ class VmIsNotPowered(BaseVCenterException):
     def __init__(self, vm: VmHandler):
         self.vm = vm
         super().__init__(f"The {vm} is not powered On")
+
+
+class VmPowerOffTimeout(BaseVCenterException):
+    def __init__(self, vm: VmHandler, timeout: int):
+        self.vm = vm
+        self.timeout = timeout
+        super().__init__(f"The {vm} did not power off within {timeout} seconds")
 
 
 class PowerState(Enum):
@@ -325,6 +333,14 @@ class VmHandler(ManagedEntityHandler):
                 vc_task = self._vc_obj.PowerOff()
                 task = Task(vc_task)
                 task.wait(on_progress=on_task_progress)
+
+    def wait_for_power_off(self, delay: int = 5, timeout: int = 600) -> None:
+        end_time = time.time() + timeout
+        while self.power_state is not PowerState.OFF and time.time() < end_time:
+            time.sleep(delay)
+
+        if self.power_state is not PowerState.OFF:
+            raise VmPowerOffTimeout(self, timeout)
 
     def add_customization_spec(self, spec: CustomSpecHandler) -> None:
         vc_task = self._vc_obj.CustomizeVM_Task(spec.spec.spec)

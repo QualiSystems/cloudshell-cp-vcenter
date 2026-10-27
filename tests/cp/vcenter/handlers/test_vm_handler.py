@@ -1,9 +1,13 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, PropertyMock, patch
 
 import pytest
 from pyVmomi import vim
 
-from cloudshell.cp.vcenter.handlers.vm_handler import VmHandler
+from cloudshell.cp.vcenter.handlers.vm_handler import (
+    PowerState,
+    VmHandler,
+    VmPowerOffTimeout,
+)
 from cloudshell.cp.vcenter.handlers.vnic_handler import Vnic, VnicNotFound
 
 
@@ -72,3 +76,22 @@ def test_uuid_and_bios_uuid(vm):
     # check that VM Handler returns correct UUIDs
     assert vm.uuid == vc_vm.config.instanceUuid
     assert vm.bios_uuid == vc_vm.config.uuid
+
+
+@patch("cloudshell.cp.vcenter.handlers.vm_handler.time.sleep")
+def test_wait_for_power_off(sleep, vm, vc_vm):
+    type(vc_vm.summary.runtime).powerState = PropertyMock(
+        side_effect=["poweredOn", "poweredOn", "poweredOff", "poweredOff"]
+    )
+
+    vm.wait_for_power_off(delay=1, timeout=10)
+
+    assert sleep.call_count == 2
+
+
+@patch("cloudshell.cp.vcenter.handlers.vm_handler.time.sleep")
+def test_wait_for_power_off_timeout(sleep, vm, vc_vm):
+    vc_vm.summary.runtime.powerState = PowerState.ON.value
+
+    with pytest.raises(VmPowerOffTimeout):
+        vm.wait_for_power_off(delay=1, timeout=0)
