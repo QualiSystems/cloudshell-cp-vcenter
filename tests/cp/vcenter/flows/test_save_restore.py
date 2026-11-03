@@ -12,7 +12,10 @@ from cloudshell.cp.vcenter.flows.save_restore_app import (
 )
 from cloudshell.cp.vcenter.handlers.config_spec_handler import ConfigSpecHandler
 from cloudshell.cp.vcenter.handlers.vcenter_path import VcenterPath
-from cloudshell.cp.vcenter.handlers.vm_handler import PowerState
+from cloudshell.cp.vcenter.handlers.vm_handler import (
+    PowerState,
+    VMWareToolsNotInstalled,
+)
 from cloudshell.cp.vcenter.models.base_deployment_app import (
     VCenterVMFromCloneDeployAppAttributeNames,
 )
@@ -191,3 +194,28 @@ def test_save(flow, vm, dc_handler, resource_conf, shutdown_method, soft):
         call.power_on(on_task_progress=flow._on_task_progress),
     ]
     assert vm.method_calls == expected_vm_calls
+
+
+def test_save_soft_power_off_without_vmware_tools(flow, vm, resource_conf):
+    action = _get_save_action(vm.uuid, "Inherited")
+    resource_conf.behavior_during_save = "Power Off"
+    resource_conf.shutdown_method = ShutdownMethod.SOFT
+
+    def power_off(soft, *args, **kwargs):
+        if soft:
+            raise VMWareToolsNotInstalled(vm)
+        vm.power_state = PowerState.OFF
+
+    vm.power_off.side_effect = power_off
+    cloned_vm = Mock(path="folder/clone", uuid="uuid", vnics=[])
+    cloned_vm.name = "clone"
+    vm.clone_vm.return_value = cloned_vm
+
+    flow.save_apps([action])
+
+    power_calls = [c for c in vm.method_calls if c[0].startswith(("power", "wait"))]
+    assert power_calls == [
+        call.power_off(soft=True, on_task_progress=flow._on_task_progress),
+        call.power_off(soft=False, on_task_progress=flow._on_task_progress),
+        call.power_on(on_task_progress=flow._on_task_progress),
+    ]

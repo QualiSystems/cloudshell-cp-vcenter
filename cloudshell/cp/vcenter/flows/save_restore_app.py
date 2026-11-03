@@ -37,7 +37,12 @@ from cloudshell.cp.vcenter.handlers.folder_handler import (
 from cloudshell.cp.vcenter.handlers.resource_pool import ResourcePoolHandler
 from cloudshell.cp.vcenter.handlers.si_handler import SiHandler
 from cloudshell.cp.vcenter.handlers.vcenter_path import VcenterPath
-from cloudshell.cp.vcenter.handlers.vm_handler import PowerState, VmHandler, VmNotFound
+from cloudshell.cp.vcenter.handlers.vm_handler import (
+    PowerState,
+    VmHandler,
+    VMWareToolsNotInstalled,
+    VmNotFound,
+)
 from cloudshell.cp.vcenter.models.base_deployment_app import (
     VCenterVMFromCloneDeployAppAttributeNames,
 )
@@ -326,10 +331,20 @@ class SaveRestoreAppFlow:
         if attrs[VMFromVMDeployApp.ATTR_NAMES.behavior_during_save] == "Power Off":
             vm_power_state = vm.power_state
             soft = self._resource_conf.shutdown_method is ShutdownMethod.SOFT
-            vm.power_off(soft=soft, on_task_progress=self._on_task_progress)
+            if soft:
+                try:
+                    vm.power_off(soft=True, on_task_progress=self._on_task_progress)
+                except VMWareToolsNotInstalled:
+                    logger.warning(
+                        f"VMWare Tools are not running on the {vm}, "
+                        f"falling back to a hard power off"
+                    )
+                    soft = False
             if soft:
                 # soft shutdown doesn't return a task, wait for the guest OS
                 vm.wait_for_power_off()
+            else:
+                vm.power_off(soft=False, on_task_progress=self._on_task_progress)
 
         yield
 
