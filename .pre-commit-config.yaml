@@ -24,6 +24,7 @@ repos:
           flake8-print,
           flake8-eradicate,
           flake8-requirements-absolute-imports,
+          setuptools<81,
         ]
         args: [
           --project-base-module=cloudshell.cp.vcenter,

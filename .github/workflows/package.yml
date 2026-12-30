@@ -7,4 +7,8 @@ on:
       - master
 jobs:
   tox-ci:
-    uses: QualiSystems/.github/.github/workflows/package-tox-py-39.yml@master
+    uses: QualiSystems/.github/.github/workflows/package-tox-py.yml@master
+    with:
+      pre-commit-py-version: "3.11"
+      build-py-version: "3.13"
+      tests-py-version: "3.13"
